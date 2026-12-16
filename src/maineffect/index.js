@@ -194,6 +194,20 @@ const hasNameAnnotation = (node, name) =>
 
 const isNamed = (node, name) => Boolean(node.id && node.id.name === name);
 
+// Turns `foo = () => {}` into `(() => { const foo = () => {}; return foo })()`.
+// In its own scope, foo can call itself and can not clash with a provided foo.
+const getScopedFn = (declarator) =>
+  types.callExpression(
+    types.arrowFunctionExpression(
+      [],
+      types.blockStatement([
+        types.variableDeclaration("const", [declarator]),
+        types.returnStatement(types.identifier(declarator.id.name)),
+      ])
+    ),
+    []
+  );
+
 const isolate = (node, sb, notFoundMessage) => {
   if (!node) {
     throw new Error(notFoundMessage);
@@ -215,7 +229,9 @@ const CodeFragment = (ast, sb) => {
           if (isNamed(path.node, key)) {
             fn = path.node;
           } else if (isNamed(path.parent, key)) {
-            fn = path.parent;
+            fn = types.isVariableDeclarator(path.parent)
+              ? getScopedFn(path.parent)
+              : path.parent;
           } else if (hasNameAnnotation(path.node, key)) {
             fn = path.node;
           }

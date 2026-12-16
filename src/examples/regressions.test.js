@@ -148,3 +148,26 @@ describe("getProvisions()", () => {
     expect(parsed.getProvisions()).toEqual({ a: 1 });
   });
 });
+
+describe("find() after providing a value with the same name", () => {
+  it.each([
+    ["an arrow function", "const get = () => 1"],
+    ["a function expression", "const get = function () { return 1 }"],
+    ["a function declaration", "function get() { return 1 }"],
+  ])("should find %s", (_, source) => {
+    const parsed = parse(source);
+    parsed.provide("get", () => 2);
+    expect(parsed.find("get").callWith()).toBe(1);
+  });
+
+  it("should let a recursive function call itself", () => {
+    const parsed = parse("const factorial = (n) => (n < 2 ? 1 : n * factorial(n - 1))");
+    expect(parsed.find("factorial").callWith(5)).toBe(120);
+    parsed.provide("factorial", () => 0);
+    expect(parsed.find("factorial").callWith(5)).toBe(120);
+  });
+
+  it("should keep the name of the function", () => {
+    expect(parse("const get = () => 1").find("get").getFn().name).toBe("get");
+  });
+});
