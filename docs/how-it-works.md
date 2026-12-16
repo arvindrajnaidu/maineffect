@@ -25,7 +25,7 @@ const parsed = parseFn(require.resolve('./my-module'))
 
 ### 2. Strip
 
-All `import` and `require` statements are removed from the AST. This is the key insight: since unit tests should not be concerned with side effects, stripping imports isn't a compromise — it's doing exactly what a unit test should do.
+All `import` and top-level `require` statements are removed from the AST. This is the key insight: since unit tests should not be concerned with side effects, stripping imports isn't a compromise — it's doing exactly what a unit test should do.
 
 After stripping, the code has no external dependencies. Any identifier that was imported becomes an unresolved reference — which you can fill in with `.provide()`.
 
