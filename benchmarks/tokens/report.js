@@ -56,7 +56,7 @@ const runMutants = () => {
     const { stdout } = spawnSync('npx', args, { encoding: 'utf8' })
     const results = JSON.parse(stdout).testResults
     return SUITES.map(
-      (suite) => results.find(({ name }) => name.endsWith(`/${suite}.test.js`)).status === 'failed'
+      (suite) => results.find(({ name }) => name === path.join(dir, `${suite}.test.js`)).status === 'failed'
     )
   }
   try {

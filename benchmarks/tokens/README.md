@@ -22,7 +22,7 @@ node benchmarks/tokens/report.js --mutants  # also adds 33 bugs and checks that 
 | Jest, through the public functions | 6,344 | 1,816 | |
 | Jest, helpers exported for the tests | 6,681 | 1,931 | +5% |
 | Maineffect, real helpers shared | 7,200 | 2,135 | +13% |
-| Maineffect, every function isolated | 7,973 | 2,305 | +26% |
+| Maineffect, every function isolated | 7,930 | 2,297 | +25% |
 
 Each of these four suites catches all 33 bugs.
 

@@ -1,24 +1,20 @@
 import { parseFn } from '../../src/maineffect'
 
-const checkout = parseFn(require.resolve('./checkout'))
+const checkout = parseFn(require.resolve('./checkout')).provide({
+  TAX_RATES: { NY: 0.04 },
+  SHIPPING_RATES: { standard: 599, express: 1499 },
+  FREE_SHIPPING_FROM: 5000,
+  BULK_QUANTITY: 10,
+  BULK_DISCOUNT: 0.1,
+  MAX_ATTEMPTS: 3,
+  REFUND_WINDOW: 30 * 24 * 60 * 60 * 1000,
+})
+checkout.provide('formatMoney', checkout.find('formatMoney').getFn())
 
 const mug = { name: 'Mug', price: 1000, quantity: 2 }
 const customer = { email: 'a@example.com', state: 'CA' }
 
 const call = (name, ...args) => checkout.find(name).callWith(...args)
-
-beforeEach(() => {
-  checkout.reset().provide({
-    TAX_RATES: { NY: 0.04 },
-    SHIPPING_RATES: { standard: 599, express: 1499 },
-    FREE_SHIPPING_FROM: 5000,
-    BULK_QUANTITY: 10,
-    BULK_DISCOUNT: 0.1,
-    MAX_ATTEMPTS: 3,
-    REFUND_WINDOW: 30 * 24 * 60 * 60 * 1000,
-    formatMoney: checkout.find('formatMoney').getFn(),
-  })
-})
 
 describe('validateCart', () => {
   it.each([
