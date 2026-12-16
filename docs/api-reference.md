@@ -168,6 +168,8 @@ const Greeting = parsed.find('Greeting').getFn()
 render(<Greeting name="World" />)
 ```
 
+Throws if the function can't be evaluated, for example because a dependency it needs to be created hasn't been provided.
+
 ### `.source()`
 
 Return the generated source code as a string.
