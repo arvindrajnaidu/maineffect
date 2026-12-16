@@ -1,0 +1,127 @@
+import path from "path";
+import sinon from "sinon";
+import { parseFnStr, Stubs } from "../maineffect";
+
+// The path has to be inside the project for istanbul to instrument the source.
+const parse = (source, sandbox) =>
+  parseFnStr(path.join(__dirname, "inline.js"), source, sandbox);
+
+describe("find() with istanbul", () => {
+  test.each(["start", "end", "path", "name", "f", "s"])(
+    "should find a function named %s",
+    (name) => {
+      expect(parse(`const ${name} = () => 1`).find(name).callWith()).toBe(1);
+    }
+  );
+});
+
+describe("stub() on the same root", () => {
+  const source = `
+    const log = () => { logger.info('a'); logger.error('b') }
+    const chain = () => [logger().info('a'), logger().error('b')]
+    const mixed = () => logger().stream.info('a')
+  `;
+
+  it("should keep earlier members of an object", () => {
+    const stubs = Stubs(jest.fn);
+    parse(source)
+      .find("log")
+      .stub("logger.info()", stubs.createStub)
+      .stub("logger.error()", stubs.createStub)
+      .callWith();
+    expect(stubs.getStubs().info).toHaveBeenCalledWith("a");
+    expect(stubs.getStubs().error).toHaveBeenCalledWith("b");
+  });
+
+  test.each([["jest", () => jest.fn()], ["sinon", () => sinon.stub()]])(
+    "should keep earlier members of a returned object with %s",
+    (_, create) => {
+      const stubs = Stubs(create);
+      const fn = parse(source)
+        .find("chain")
+        .stub("logger().info()", stubs.createStub)
+        .stub("logger().error()", stubs.createStub);
+      expect(() => fn.callWith()).not.toThrow();
+    }
+  );
+
+  it("should support an object after a sinon stub", () => {
+    const stubs = Stubs(() => sinon.stub());
+    parse(source)
+      .find("mixed")
+      .stub("logger().stream.info()", stubs.createStub)
+      .callWith();
+    expect(stubs.getStubs().info.calledWith("a")).toBe(true);
+  });
+
+  it("should use new stubs when given another creator", () => {
+    const parsed = parse(source);
+    const first = Stubs(jest.fn);
+    parsed.find("chain").stub("logger().info()", first.createStub);
+    const second = Stubs(jest.fn);
+    parsed
+      .find("chain")
+      .stub("logger().info()", second.createStub)
+      .stub("logger().error()", second.createStub)
+      .callWith();
+    expect(first.getStubs().logger).not.toHaveBeenCalled();
+    expect(second.getStubs().logger).toHaveBeenCalledTimes(2);
+  });
+
+  it("should not modify a provided object", () => {
+    const logger = { info: () => {} };
+    const stubs = Stubs(jest.fn);
+    parse(source, { logger }).find("log").stub("logger.error()", stubs.createStub);
+    expect(Object.keys(logger)).toEqual(["info"]);
+  });
+});
+
+describe("reset()", () => {
+  it("should restore initial values, including falsy ones", () => {
+    const parsed = parse("const get = () => [a, b]", { a: 1, b: 0 });
+    parsed.find("get").provide({ a: 2, b: 2 });
+    parsed.reset();
+    expect(parsed.find("get").callWith()).toEqual([1, 0]);
+  });
+
+  it("should remove provided values", () => {
+    const parsed = parse("const get = () => typeof a");
+    parsed.find("get").provide("a", 1);
+    parsed.reset();
+    expect(parsed.find("get").callWith()).toBe("undefined");
+  });
+});
+
+describe("require", () => {
+  it("should remove top level requires", () => {
+    const result = parse(`
+      require('side-effect')
+      require('dotenv').config()
+      const { a } = require('nope'), kept = 1
+      const b = require('nope').b
+      const debug = require('debug')('app')
+      const get = () => [a, b, debug]
+    `)
+      .find("get")
+      .provide({ a: 1, b: 2, debug: 3 })
+      .callWith();
+    expect(result).toEqual([1, 2, 3]);
+  });
+
+  it("should allow a required value used at the top level to be provided", () => {
+    const express = jest.fn();
+    parse(
+      "const express = require('express'); const app = express(); const get = () => 1",
+      { express }
+    );
+    expect(express).toHaveBeenCalledTimes(1);
+  });
+
+  it("should leave a require inside a function to be provided", () => {
+    const result = parse("const get = () => require('x').y")
+      .find("get")
+      .provide("require", () => ({ y: 1 }))
+      .callWith();
+    expect(result).toBe(1);
+  });
+});

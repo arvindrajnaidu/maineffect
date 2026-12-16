@@ -28,7 +28,7 @@ The result: developers litter tests with `console.log` statements just to verify
 ## How it works
 
 1. **Parse** — Maineffect reads your source file and converts it to an AST using Babel
-2. **Strip** — All `import` and `require` statements are removed
+2. **Strip** — All `import` and top-level `require` statements are removed
 3. **Find** — You locate the function you want to test by name
 4. **Provide** — You inject mock values for any dependencies the function uses
 5. **Call** — The function executes in an isolated sandbox and returns the result
@@ -249,7 +249,7 @@ Parse a source string instead of a file.
 | `.getFn()` | Return the function without executing it |
 | `.source()` | Return the generated source code |
 | `.print()` | Print the generated source code |
-| `.reset()` | Clear all injected dependencies |
+| `.reset()` | Restore the sandbox passed to `parseFn`, clearing everything injected since |
 | `.getProvisions()` | Return all currently injected values |
 | `.getAST()` | Return the raw AST |
 | `.getSandbox()` | Return the sandbox object |

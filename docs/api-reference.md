@@ -136,6 +136,8 @@ stubs.getStubs().info  // the jest.fn() that was called
 .stub('fetch().then().then()', stubs.createStub)             // chained promises
 ```
 
+Calls that share a root and a `createStub` add to each other, so `.stub('logger.info()', stubs.createStub).stub('logger.error()', stubs.createStub)` gives `logger` both methods.
+
 ### `.callWith(...args)`
 
 Execute the function with the given arguments. Returns the function's return value.
@@ -176,7 +178,7 @@ Print the generated source code to the console.
 
 ### `.reset()`
 
-Clear all injected dependencies. Call this in `beforeEach` to ensure test isolation.
+Restore the sandbox passed to `parseFn`, clearing everything injected since. Call this in `beforeEach` to ensure test isolation.
 
 ```js
 beforeEach(() => {
