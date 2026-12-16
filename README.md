@@ -60,7 +60,7 @@ const add = (a, b) => a + b
 // math.test.js
 import { parseFn } from 'maineffectjs'
 
-const math = parseFn(require.resolve('./math'))
+const math = parseFn('./math')
 
 describe('add', () => {
   it('should return the sum of two numbers', () => {
@@ -90,7 +90,7 @@ const generateFooService = async () => {
 // side-effects.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./side-effects'))
+const parsed = parseFn('./side-effects')
 
 it('should return a word using a service', async () => {
   const result = await parsed
@@ -137,7 +137,7 @@ const one = () => {
 // stubs.test.js
 import { parseFn, Stubs } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./stubs'))
+const parsed = parseFn('./stubs')
 
 test('should handle chain of objects', () => {
   const stubs = Stubs(jest.fn)
@@ -176,7 +176,7 @@ const get = routes({
 // annotations.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./annotations'), { routes: () => {} })
+const parsed = parseFn('./annotations', { routes: () => {} })
 
 it('should find annotated fn', async () => {
   const result = await parsed.find('vHandler').callWith()
@@ -209,7 +209,7 @@ import { parseFn } from 'maineffectjs'
 import React, { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
-const parsed = parseFn(require.resolve('./GreetingWithHooks.js'), {
+const parsed = parseFn('./GreetingWithHooks.js', {
   React,
   useState,
 })
@@ -226,7 +226,7 @@ it('should render', () => {
 
 ### `parseFn(filePath, sandbox?, options?)`
 
-Parse a source file. Returns a chainable `CodeFragment` object.
+Parse a source file. Returns a chainable `CodeFragment` object. Relative paths are resolved from the file that calls `parseFn`, as with `require`.
 
 Aliases: `load`, `parse`
 

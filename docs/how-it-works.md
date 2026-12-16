@@ -18,10 +18,10 @@ Maineffect uses the same AST parse/transform/generate pipeline that Babel, TypeS
 Maineffect reads your source file and converts it to an AST (Abstract Syntax Tree) using Babel. The file is never `require()`d or `import()`ed — it's read as a raw string and parsed.
 
 ```js
-const parsed = parseFn(require.resolve('./my-module'))
+const parsed = parseFn('./my-module')
 ```
 
-`require.resolve()` returns the file path without executing the module. Maineffect then reads and parses that file.
+The path is relative to your test file, as with `require`, but the module is not executed. Maineffect finds the file, then reads and parses it.
 
 ### 2. Strip
 

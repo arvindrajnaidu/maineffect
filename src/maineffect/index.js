@@ -1,3 +1,5 @@
+import fs from "fs";
+import { createRequire } from "module";
 import vm from "vm";
 import {
   transform,
@@ -411,10 +413,44 @@ const parseWith = (fileName, sandbox, options, runTransform) => {
   return getCodeFragment({ ast, code, sb });
 };
 
-export const parseFn = (fnAbsName, sandbox = {}, options = { plugins: [] }) =>
-  parseWith(fnAbsName, sandbox, options, (babelOptions) =>
+// The files on the stack, starting with this one.
+const getStackFiles = () => {
+  const { prepareStackTrace, stackTraceLimit } = Error;
+  try {
+    Error.stackTraceLimit = Infinity;
+    Error.prepareStackTrace = (_, callSites) =>
+      callSites.map((callSite) => callSite.getFileName()).filter(Boolean);
+    return new Error().stack;
+  } finally {
+    Error.prepareStackTrace = prepareStackTrace;
+    Error.stackTraceLimit = stackTraceLimit;
+  }
+};
+
+// Resolves ./file and ../file from the file that called parseFn, as require does.
+const resolveFile = (fileName) => {
+  if (process.env.IS_WEB || !/^\.\.?[\\/]/.test(fileName)) {
+    return fileName;
+  }
+  const [thisFile, ...files] = getStackFiles();
+  const caller = files.find((file) => file !== thisFile);
+  try {
+    return createRequire(caller).resolve(fileName);
+  } catch (error) {
+    // These used to be relative to the working directory.
+    if (fs.existsSync(fileName)) {
+      return path.resolve(fileName);
+    }
+    throw error;
+  }
+};
+
+export const parseFn = (fileName, sandbox = {}, options = { plugins: [] }) => {
+  const fnAbsName = resolveFile(fileName);
+  return parseWith(fnAbsName, sandbox, options, (babelOptions) =>
     transformFileSync(fnAbsName, babelOptions)
   );
+};
 
 export const parseFnStr = (
   fnAbsName,
