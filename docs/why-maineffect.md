@@ -79,7 +79,7 @@ Things you have to know:
 // userService.test.js (Maineffect)
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./userService'))
+const parsed = parseFn('./userService')
 
 describe('getUser', () => {
   it('should fetch a user', async () => {

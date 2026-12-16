@@ -74,7 +74,7 @@ function simpleFunction() {
 ```js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./basic'))
+const parsed = parseFn('./basic')
 
 describe('basic', () => {
   it('should return the sum of two numbers', () => {
@@ -127,7 +127,7 @@ const generateFooService = async () => {
 ```js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./side-effects'))
+const parsed = parseFn('./side-effects')
 
 it('should return a word using a service', async () => {
   const result = await parsed
@@ -160,7 +160,7 @@ const one = () => {
 ```js
 import { parseFn, Stubs } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./stubs'))
+const parsed = parseFn('./stubs')
 
 test('should handle chain of objects', () => {
   const stubs = Stubs(jest.fn)
@@ -197,7 +197,7 @@ app.post('/items', (req, res) => {
 ```js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./memberCallback'), {
+const parsed = parseFn('./memberCallback', {
   app: { get: jest.fn(), post: jest.fn() },
 })
 
@@ -249,10 +249,10 @@ const apigwSimulator = server => {
 ```js
 import { parseFn } from 'maineffectjs'
 
-const prod = parseFn(require.resolve('./apigwSimulator')).provide('process', {
+const prod = parseFn('./apigwSimulator').provide('process', {
   env: { NODE_ENV: 'production' },
 })
-const dev = parseFn(require.resolve('./apigwSimulator')).provide('process', {
+const dev = parseFn('./apigwSimulator').provide('process', {
   env: { NODE_ENV: 'development' },
 })
 
@@ -310,7 +310,7 @@ export const handler = async (req, res) => {
 ```js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./casino'), {
+const parsed = parseFn('./casino', {
   request: () => 'Joe',
 })
 

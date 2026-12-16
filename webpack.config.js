@@ -18,6 +18,8 @@ const nodeConfig = {
     },
     externals: [/^@babel\/.+$/,],
     module: {
+      // parseFn() needs the real createRequire() to find files at run time.
+      parser: { javascript: { createRequire: false } },
       rules: [
         {
           test: /\.m?js$/,

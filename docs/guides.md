@@ -30,7 +30,7 @@ import { parseFn } from 'maineffectjs'
 import React, { Component } from 'react'
 import { render, screen } from '@testing-library/react'
 
-const parsed = parseFn(require.resolve('./Greeting'), {
+const parsed = parseFn('./Greeting', {
   React,
   Component,
 })
@@ -67,7 +67,7 @@ import { parseFn } from 'maineffectjs'
 import React, { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 
-const parsed = parseFn(require.resolve('./GreetingWithHooks'), {
+const parsed = parseFn('./GreetingWithHooks', {
   React,
   useState,
 })
@@ -119,7 +119,7 @@ Test the hook's initial state by providing simple mock hooks:
 ```js
 import { parseFn, Stubs } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./useStaleRefresh'))
+const parsed = parseFn('./useStaleRefresh')
 
 test('should return default state on first call', () => {
   const result = parsed
@@ -204,7 +204,7 @@ const get = routes({
 // routes.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./routes'), { routes: () => {} })
+const parsed = parseFn('./routes', { routes: () => {} })
 
 it('should find annotated function', async () => {
   const result = await parsed.find('vHandler').callWith()
@@ -235,7 +235,7 @@ app.post('/items', (req, res) => {
 // routes.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./routes'), {
+const parsed = parseFn('./routes', {
   app: { get: jest.fn(), post: jest.fn() },
 })
 
@@ -292,7 +292,7 @@ export const useAccount = <T extends Account = Account>(
 import { parseFn, Stubs } from 'maineffectjs'
 
 const mockedUseQuery = jest.fn()
-const parsed = parseFn(require.resolve('./useAccount'), {
+const parsed = parseFn('./useAccount', {
   useQuery: mockedUseQuery,
 })
 
@@ -327,7 +327,7 @@ function Conversation() {
 // partner.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./partner'))
+const parsed = parseFn('./partner')
 
 it('should call the outer function', () => {
   parsed.find('Conversation').callWith()
@@ -357,7 +357,7 @@ export const foo = {
 // this.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./this'))
+const parsed = parseFn('./this')
 
 it('should return value of a', () => {
   const result = parsed.find('getA').apply({ a: 1 })
@@ -414,7 +414,7 @@ export const show = (obj) => {
 import util from 'util'
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./modules'))
+const parsed = parseFn('./modules')
 
 it('should provide a private function to another', () => {
   const result = parsed
@@ -433,7 +433,7 @@ You can provide values for global references like `process`, `Math`, or `console
 
 ```js
 // Provide process.env
-const parsed = parseFn(require.resolve('./myModule')).provide('process', {
+const parsed = parseFn('./myModule').provide('process', {
   env: { NODE_ENV: 'production' },
 })
 

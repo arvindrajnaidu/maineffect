@@ -17,7 +17,7 @@ Parse a source file. Returns a chainable `CodeFragment` object.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `filePath` | `string` | Absolute path to the source file. Use `require.resolve('./file')` to get it. |
+| `filePath` | `string` | Path to the source file. A path starting with `./` or `../` is relative to the file that calls `parseFn`, and the extension is optional, as with `require`. Absolute paths, such as from `require.resolve('./file')`, work too. |
 | `sandbox` | `object` (optional) | Initial values to inject into the sandbox before any `.provide()` calls. Useful for globals needed at parse time (e.g., `React`). |
 | `options` | `object` (optional) | Parser options. |
 
@@ -29,18 +29,18 @@ Parse a source file. Returns a chainable `CodeFragment` object.
 import { parseFn } from 'maineffectjs'
 
 // Basic usage
-const parsed = parseFn(require.resolve('./my-module'))
+const parsed = parseFn('./my-module')
 
 // With sandbox
-const parsed = parseFn(require.resolve('./MyComponent'), {
+const parsed = parseFn('./MyComponent', {
   React,
   useState,
 })
 
 // Using aliases
 import { load, parse } from 'maineffectjs'
-const parsed = load(require.resolve('./my-module'))
-const parsed = parse(require.resolve('./my-module'))
+const parsed = load('./my-module')
+const parsed = parse('./my-module')
 ```
 
 ## `parseFnStr(filePath, sourceString, sandbox?, options?)`

@@ -31,7 +31,7 @@ const add = (a, b) => a + b
 // math.test.js
 import { parseFn } from 'maineffectjs'
 
-const math = parseFn(require.resolve('./math'))
+const math = parseFn('./math')
 
 describe('add', () => {
   it('should return the sum of two numbers', () => {

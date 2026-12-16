@@ -43,7 +43,7 @@ Test it without importing or exporting anything:
 // basic.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./basic'))
+const parsed = parseFn('./basic')
 
 describe('basic', () => {
   it('should return the sum of two numbers', () => {
@@ -86,7 +86,7 @@ const generateFooService = async () => {
 // side-effects.test.js
 import { parseFn } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./side-effects'))
+const parsed = parseFn('./side-effects')
 
 it('should return a word using a service', async () => {
   const result = await parsed
@@ -117,7 +117,7 @@ const one = () => {
 // stubs.test.js
 import { parseFn, Stubs } from 'maineffectjs'
 
-const parsed = parseFn(require.resolve('./stubs'))
+const parsed = parseFn('./stubs')
 
 test('should handle chain of objects', () => {
   const stubs = Stubs(jest.fn)
