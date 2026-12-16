@@ -103,6 +103,53 @@ it('should return a word using a service', async () => {
 
 No `http` module needed. No `jest.mock()`. Just provide the value and call the function.
 
+### Provide constants and helpers from the same file
+
+Only the function you find is evaluated. Anything else it uses has to be provided, including constants and functions declared in the same file. Functions can be real or fake; `getFn()` gives you the real one.
+
+```js
+// invoice.js
+import { send } from './mailer'
+
+const VAT = 0.2
+const addVat = (amount) => amount * (1 + VAT)
+const format = (amount) => `$${amount.toFixed(2)}`
+
+const sendInvoice = async (to, amount) => {
+  await send(to, `Please pay ${format(addVat(amount))}`)
+}
+```
+
+```js
+// invoice.test.js
+import { parseFn } from 'maineffectjs'
+
+// Stays the same for every test, so it is provided once.
+const invoice = parseFn('./invoice').provide({ VAT: 0.2 })
+
+it('adds VAT', () => {
+  expect(invoice.find('addVat').callWith(100)).toBe(120)
+})
+
+it('sends the invoice', async () => {
+  const send = jest.fn()
+  await invoice
+    .find('sendInvoice')
+    .provide({
+      send,
+      addVat: () => 120, // fake
+      format: invoice.find('format').getFn(), // real
+    })
+    .callWith('a@example.com', 100)
+  expect(send).toHaveBeenCalledWith('a@example.com', 'Please pay $120.00')
+})
+```
+
+- If something is missing, the call throws a `ReferenceError` that names it.
+- Provided values are shared by every function found in the file, and stay until they are replaced or `reset()`. `reset()` also clears what you provided at the top.
+- A function from `getFn()` keeps the values that were provided when you called `getFn()`. Provide what it needs first.
+- Globals such as `Date` and `Math` can be provided too: `.provide('Date', { now: () => 0 })`.
+
 ### Stub chained calls
 
 Real code often has deeply chained calls like `logger.stream.foo.bar.info()`. With Jest, you'd write:
@@ -244,7 +291,7 @@ Parse a source string instead of a file.
 | `.provide({ key: value, ... })` | Inject multiple dependencies |
 | `.inject(key, value)` | Alias for `provide` |
 | `.stub(path, stubCreator)` | Generate nested stubs from a dot-path string |
-| `.callWith(...args)` | Execute the function with arguments |
+| `.callWith(...args)` | Execute the function with arguments. Returns what the function returns, so a promise if it is async |
 | `.apply(thisArg, ...args)` | Execute with a specific `this` context |
 | `.getFn()` | Return the function without executing it |
 | `.source()` | Return the generated source code |
