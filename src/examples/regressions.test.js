@@ -125,3 +125,26 @@ describe("require", () => {
     expect(result).toBe(1);
   });
 });
+
+describe("getFn()", () => {
+  const source = "const routes = { handler: wrap(() => 1) }";
+
+  it("should throw when the code can not be evaluated", () => {
+    const parsed = parseFnStr("/outside/inline.js", source).find("handler");
+    expect(() => parsed.getFn()).toThrow("wrap is not defined");
+    expect(() => parsed.callWith()).toThrow("wrap is not defined");
+  });
+
+  it("should return the function once its dependencies are provided", () => {
+    const fn = parse(source, { wrap: (inner) => inner }).find("handler").getFn();
+    expect(fn()).toBe(1);
+  });
+});
+
+describe("getProvisions()", () => {
+  it("should only contain provided values after a call", () => {
+    const parsed = parseFnStr("/outside/inline.js", "const get = () => a", { a: 1 });
+    parsed.find("get").callWith(2);
+    expect(parsed.getProvisions()).toEqual({ a: 1 });
+  });
+});
