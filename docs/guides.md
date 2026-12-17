@@ -443,16 +443,52 @@ parsed.find('handler')
   .callWith()
 ```
 
-## Using `.reset()` for test isolation
+## Sharing values between tests
 
-Call `.reset()` in `beforeEach` to clear all injected dependencies between tests:
+Provide what stays the same once, at the top of the file. Provide fakes in each test.
 
 ```js
-const parsed = parseFn(require.resolve('./my-module'))
+// charge.js
+import { post } from './http'
 
-beforeEach(() => {
-  parsed.reset()
+const MAX_ATTEMPTS = 3
+
+const charge = async (payment) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await post('/charges', payment)
+    } catch (error) {
+      if (attempt === MAX_ATTEMPTS) throw error
+    }
+  }
+}
+```
+
+```js
+// charge.test.js
+const parsed = parseFn(require.resolve('./charge')).provide('MAX_ATTEMPTS', 3)
+
+it('returns the payment', async () => {
+  const post = jest.fn().mockResolvedValue({ id: 'p1' })
+  const result = await parsed.find('charge').provide({ post }).callWith({ amount: 100 })
+  expect(result).toEqual({ id: 'p1' })
+})
+
+it('gives up after the last attempt', async () => {
+  const post = jest.fn().mockRejectedValue(new Error('down'))
+  await expect(parsed.find('charge').provide({ post }).callWith({ amount: 100 })).rejects.toThrow('down')
+  expect(post).toHaveBeenCalledTimes(3)
 })
 ```
 
-This ensures each test starts with a clean slate.
+Provided values stay until they are replaced, including in later tests. Provide every fake that a test relies on in that test, so it passes on its own and in any order.
+
+### Starting over with `.reset()`
+
+`.reset()` clears everything provided since `parseFn`, including the values you provided at the top of the file. Use it when a test must not see anything left by an earlier one, then provide what the test needs again:
+
+```js
+parsed.reset().provide('MAX_ATTEMPTS', 1)
+```
+
+Values passed to `parseFn` itself, such as `parseFn(path, { React })`, are kept. Use that for imports. Use `.provide()` for constants and functions that the file declares itself.
