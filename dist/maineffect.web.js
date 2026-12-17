@@ -60823,6 +60823,45 @@ const removeRequires = (programPath) => {
   });
 };
 
+const getImportedNames = (program) => {
+  const declarations = program.body.flatMap((node) => {
+    if (_babel_core__WEBPACK_IMPORTED_MODULE_0__.types.isImportDeclaration(node)) {
+      return [node];
+    }
+    return _babel_core__WEBPACK_IMPORTED_MODULE_0__.types.isVariableDeclaration(node)
+      ? node.declarations.filter(({ init }) => isRequire(init))
+      : [];
+  });
+  return new Set(
+    declarations.flatMap((node) => Object.keys(_babel_core__WEBPACK_IMPORTED_MODULE_0__.types.getBindingIdentifiers(node)))
+  );
+};
+
+// Removes the exports that only pass on an import, because the imports are
+// removed as well: export { a }, export default a, export * from './a'
+const removeReexports = (programPath) => {
+  const imported = getImportedNames(programPath.node);
+  const isImported = (node) => _babel_core__WEBPACK_IMPORTED_MODULE_0__.types.isIdentifier(node) && imported.has(node.name);
+
+  programPath.get("body").forEach((statement) => {
+    const { node } = statement;
+    if (statement.isExportAllDeclaration()) {
+      statement.remove();
+    } else if (statement.isExportDefaultDeclaration()) {
+      if (isImported(node.declaration)) {
+        statement.remove();
+      }
+    } else if (statement.isExportNamedDeclaration() && node.specifiers.length > 0) {
+      node.specifiers = node.source
+        ? []
+        : node.specifiers.filter(({ local }) => !isImported(local));
+      if (node.specifiers.length === 0) {
+        statement.remove();
+      }
+    }
+  });
+};
+
 // Type annotations around a value, such as `{ a: 1 } as const`
 const TYPE_WRAPPERS = [
   "TSAsExpression",
@@ -60938,6 +60977,8 @@ const ImportRemover = (onImportRemoved, onConstants) => () => {
     // Runs before any visitor, because istanbul rewrites the requires and the
     // constants.
     pre(file) {
+      // Needs the imports and requires to know what is passed on
+      removeReexports(file.path);
       removeRequires(file.path);
       onConstants(getPlainConstants(file.path.node));
     },
