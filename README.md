@@ -103,9 +103,9 @@ it('should return a word using a service', async () => {
 
 No `http` module needed. No `jest.mock()`. Just provide the value and call the function.
 
-### Provide constants and helpers from the same file
+### Constants and helpers from the same file
 
-Only the function you find is evaluated. Anything else it uses has to be provided, including constants and functions declared in the same file. Functions can be real or fake; `getFn()` gives you the real one.
+Plain constants, such as `const VAT = 0.2`, are available to the function you find. Anything else it uses has to be provided, including other functions in the same file. Those can be real or fake; `getFn()` gives you the real one.
 
 ```js
 // invoice.js
@@ -124,11 +124,14 @@ const sendInvoice = async (to, amount) => {
 // invoice.test.js
 import { parseFn } from 'maineffectjs'
 
-// Stays the same for every test, so it is provided once.
-const invoice = parseFn('./invoice').provide({ VAT: 0.2 })
+const invoice = parseFn('./invoice')
 
 it('adds VAT', () => {
   expect(invoice.find('addVat').callWith(100)).toBe(120)
+})
+
+it('uses a provided value instead of the constant', () => {
+  expect(invoice.find('addVat').provide('VAT', 0.5).callWith(100)).toBe(150)
 })
 
 it('sends the invoice', async () => {
@@ -145,6 +148,8 @@ it('sends the invoice', async () => {
 })
 ```
 
+- A constant is plain if it is a top-level `const` made only of literals, operators, objects, arrays and other plain constants. Anything that calls a function or reads from outside the file, such as `const db = connect()` or `const url = process.env.URL`, is a dependency and has to be provided.
+- Constants are fresh for every call, so a test can't change them for another one.
 - If something is missing, the call throws a `ReferenceError` that names it.
 - Provided values are shared by every function found in the file, and stay until they are replaced or `reset()`. `reset()` also clears what you provided at the top.
 - A function from `getFn()` keeps the values that were provided when you called `getFn()`. Provide what it needs first.

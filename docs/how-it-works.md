@@ -27,7 +27,7 @@ The path is relative to your test file, as with `require`, but the module is not
 
 All `import` and top-level `require` statements are removed from the AST. This is the key insight: since unit tests should not be concerned with side effects, stripping imports isn't a compromise — it's doing exactly what a unit test should do.
 
-After stripping, the code has no external dependencies. Any identifier that was imported becomes an unresolved reference — which you can fill in with `.provide()`.
+After stripping, the code has no external dependencies. Any identifier that was imported becomes an unresolved reference — which you can fill in with `.provide()`. Plain constants in the file, such as `const MAX_ATTEMPTS = 3`, are [filled in for you](./guides#constants).
 
 ### 3. Find
 

@@ -443,6 +443,30 @@ parsed.find('handler')
   .callWith()
 ```
 
+## Constants
+
+Plain constants declared at the top of the file are available to the function you find:
+
+| Declaration | Available |
+|---|---|
+| `const DAY = 24 * 60 * 60 * 1000` | Yes |
+| `const WEEK = 7 * DAY` | Yes |
+| `const RATES = { NY: 0.04 }` | Yes |
+| `const db = connect()` | No, provide `db` |
+| `const url = process.env.URL` | No, provide `url` |
+| `const format = (n) => n.toFixed(2)` | No, provide `format` |
+| `let count = 0` | No, provide `count` |
+
+A constant is plain if it is made only of literals, operators, objects, arrays and other plain constants. Everything else is a dependency, and stays explicit.
+
+Provide a constant to replace it. Constants that are based on it use your value too:
+
+```js
+parsed.provide('DAY', 1) // WEEK is now 7
+```
+
+Constants are fresh for every call, so a test can't change them for another one.
+
 ## Sharing values between tests
 
 Provide what stays the same once, at the top of the file. Provide fakes in each test.
@@ -450,6 +474,7 @@ Provide what stays the same once, at the top of the file. Provide fakes in each 
 ```js
 // charge.js
 import { post } from './http'
+import logger from './logger'
 
 const MAX_ATTEMPTS = 3
 
@@ -459,6 +484,7 @@ const charge = async (payment) => {
       return await post('/charges', payment)
     } catch (error) {
       if (attempt === MAX_ATTEMPTS) throw error
+      logger.warn('Trying again')
     }
   }
 }
@@ -466,7 +492,7 @@ const charge = async (payment) => {
 
 ```js
 // charge.test.js
-const parsed = parseFn(require.resolve('./charge')).provide('MAX_ATTEMPTS', 3)
+const parsed = parseFn('./charge').provide('logger', { warn: () => {} })
 
 it('returns the payment', async () => {
   const post = jest.fn().mockResolvedValue({ id: 'p1' })
@@ -488,7 +514,7 @@ Provided values stay until they are replaced, including in later tests. Provide 
 `.reset()` clears everything provided since `parseFn`, including the values you provided at the top of the file. Use it when a test must not see anything left by an earlier one, then provide what the test needs again:
 
 ```js
-parsed.reset().provide('MAX_ATTEMPTS', 1)
+parsed.reset().provide('logger', { warn: () => {} })
 ```
 
-Values passed to `parseFn` itself, such as `parseFn(path, { React })`, are kept. Use that for imports. Use `.provide()` for constants and functions that the file declares itself.
+Values passed to `parseFn` itself, such as `parseFn(path, { React })`, are kept. Use that for imports. Use `.provide()` for functions and other values that the file declares itself.
