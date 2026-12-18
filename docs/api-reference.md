@@ -111,8 +111,10 @@ parsed.find('handler').provide({
 Provided values are shared by everything found in the same file, and stay until they are replaced or `.reset()`. Values that never change can be provided once:
 
 ```js
-const parsed = parseFn(require.resolve('./my-module')).provide('MAX_ATTEMPTS', 3)
+const parsed = parseFn('./my-module').provide('logger', { info: () => {} })
 ```
+
+Plain constants declared in the file don't have to be provided. If you do provide one, your value is used. See [Constants](./guides#constants).
 
 ### `.inject(key, value)`
 
@@ -189,7 +191,7 @@ Print the generated source code to the console.
 Restore the sandbox passed to `parseFn`, clearing everything injected since, including values provided at the top of a test file. See [Sharing values between tests](./guides#sharing-values-between-tests).
 
 ```js
-parsed.reset().provide('MAX_ATTEMPTS', 1)
+parsed.reset().provide('logger', { info: () => {} })
 ```
 
 ### `.getProvisions()`

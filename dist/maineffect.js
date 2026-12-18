@@ -19,6 +19,13 @@ module.exports = require("vm");
 
 /***/ },
 
+/***/ 339
+(module) {
+
+module.exports = require("module");
+
+/***/ },
+
 /***/ 367
 (module) {
 
@@ -30,6 +37,13 @@ module.exports = __WEBPACK_EXTERNAL_MODULE__367__;
 (module) {
 
 module.exports = __WEBPACK_EXTERNAL_MODULE__774__;
+
+/***/ },
+
+/***/ 896
+(module) {
+
+module.exports = require("fs");
 
 /***/ },
 
@@ -102,24 +116,29 @@ var __webpack_exports__ = {};
 /* harmony export */   "default": () => (maineffect)
 /* harmony export */ });
 /* unused harmony exports parseFn, parseFnStr, load, parse, Stubs */
-/* harmony import */ var vm__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(154);
-/* harmony import */ var vm__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(vm__WEBPACK_IMPORTED_MODULE_0__);
-/* harmony import */ var _babel_core__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(774);
-/* harmony import */ var _babel_core__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_babel_core__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _babel_traverse__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(367);
-/* harmony import */ var _babel_traverse__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__webpack_require__.n(_babel_traverse__WEBPACK_IMPORTED_MODULE_2__);
-/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(928);
-/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_3___default = /*#__PURE__*/__webpack_require__.n(path__WEBPACK_IMPORTED_MODULE_3__);
+/* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(896);
+/* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(fs__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var module__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(339);
+/* harmony import */ var module__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(module__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var vm__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(154);
+/* harmony import */ var vm__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__webpack_require__.n(vm__WEBPACK_IMPORTED_MODULE_2__);
+/* harmony import */ var _babel_core__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(774);
+/* harmony import */ var _babel_core__WEBPACK_IMPORTED_MODULE_3___default = /*#__PURE__*/__webpack_require__.n(_babel_core__WEBPACK_IMPORTED_MODULE_3__);
+/* harmony import */ var _babel_traverse__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(367);
+/* harmony import */ var _babel_traverse__WEBPACK_IMPORTED_MODULE_4___default = /*#__PURE__*/__webpack_require__.n(_babel_traverse__WEBPACK_IMPORTED_MODULE_4__);
+/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(928);
+/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_5___default = /*#__PURE__*/__webpack_require__.n(path__WEBPACK_IMPORTED_MODULE_5__);
+
+
 
 
 
 
 
 const Sandbox = (fileName, state) => {
-  const closures = {
-    ...state,
-  };
-  const sep = ((path__WEBPACK_IMPORTED_MODULE_3___default()) && (path__WEBPACK_IMPORTED_MODULE_3___default().sep)) || "/";
+  const initialState = { ...state };
+  const closures = { ...initialState };
+  const sep = ((path__WEBPACK_IMPORTED_MODULE_5___default()) && (path__WEBPACK_IMPORTED_MODULE_5___default().sep)) || "/";
   const namespace = fileName
     .replace(/\./g, "_")
     .replace(/\-/g, "_")
@@ -128,6 +147,7 @@ const Sandbox = (fileName, state) => {
     .join("_");
 
   const removedImportNodes = [];
+  let constants = new Map();
   return {
     namespace,
     stubs: {},
@@ -137,10 +157,11 @@ const Sandbox = (fileName, state) => {
     reset: () => {
       const closureKeys = Object.keys(closures);
       closureKeys.forEach(key => {
-        if (!key.startsWith('cov_') && !state[key]) {
+        if (!key.startsWith('cov_')) {
           delete closures[key];
         }
       });
+      Object.assign(closures, initialState);
     },
     dump: () => {
       return closures;
@@ -167,13 +188,19 @@ const ${curr} = getClosureValue("${curr}");
     },
     getRemovedImports () {
       return removedImportNodes;
+    },
+    setConstants(value) {
+      constants = value;
+    },
+    getConstants() {
+      return constants;
     }
   };
 };
 
 const getCoverageFnName = (node) => {
   let firstIdentifier = null;
-  _babel_traverse__WEBPACK_IMPORTED_MODULE_2___default()(node, {
+  _babel_traverse__WEBPACK_IMPORTED_MODULE_4___default()(node, {
     FunctionDeclaration(path) {
       if (path.node.id.name.indexOf("cov_") === 0) {
         firstIdentifier = path.node.id;
@@ -184,8 +211,152 @@ const getCoverageFnName = (node) => {
   return firstIdentifier && firstIdentifier.name;
 };
 
-const ImportRemover = (onImportRemoved) => () => {
+// Matches require('x') and what is commonly read off it at the top of a file:
+// require('x').y, require('x')('literal'), require('x').config()
+const isRequire = (node) => {
+  if (_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isMemberExpression(node)) {
+    return isRequire(node.object);
+  }
+  if (!_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isCallExpression(node) || !node.arguments.every((arg) => _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isLiteral(arg))) {
+    return false;
+  }
+  return _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isIdentifier(node.callee, { name: "require" }) || isRequire(node.callee);
+};
+
+// Only top level requires are removed. One inside a function is part of that
+// function's behavior, and can be supplied with provide('require', ...).
+const removeRequires = (programPath) => {
+  programPath.get("body").forEach((statement) => {
+    if (statement.isExpressionStatement() && isRequire(statement.node.expression)) {
+      statement.remove();
+    } else if (statement.isVariableDeclaration()) {
+      statement.get("declarations").forEach((declarator) => {
+        if (isRequire(declarator.node.init)) {
+          declarator.remove();
+        }
+      });
+    }
+  });
+};
+
+// Type annotations around a value, such as `{ a: 1 } as const`
+const TYPE_WRAPPERS = [
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+  "TypeCastExpression",
+];
+
+// Whether an expression is only made of literals, operators, objects, arrays
+// and names that isKnown accepts. It never calls anything, so it has no side
+// effects and no dependencies.
+const isPlain = (node, isKnown) => {
+  const check = (child) => isPlain(child, isKnown);
+  if (TYPE_WRAPPERS.includes(node.type)) {
+    return check(node.expression);
+  }
+  switch (node.type) {
+    case "StringLiteral":
+    case "NumericLiteral":
+    case "BooleanLiteral":
+    case "NullLiteral":
+    case "BigIntLiteral":
+    case "RegExpLiteral":
+      return true;
+    case "Identifier":
+      return isKnown(node.name);
+    case "TemplateLiteral":
+      return node.expressions.every(check);
+    case "ParenthesizedExpression":
+      return check(node.expression);
+    case "UnaryExpression":
+      return ["+", "-", "!", "~", "typeof", "void"].includes(node.operator)
+        && check(node.argument);
+    case "BinaryExpression":
+    case "LogicalExpression":
+      return check(node.left) && check(node.right);
+    case "ConditionalExpression":
+      return check(node.test) && check(node.consequent) && check(node.alternate);
+    case "MemberExpression":
+      return check(node.object) && (!node.computed || check(node.property));
+    case "ArrayExpression":
+      // A hole in an array is null
+      return node.elements.every((element) => !element || check(element));
+    case "SpreadElement":
+      return check(node.argument);
+    case "ObjectExpression":
+      return node.properties.every(check);
+    case "ObjectProperty":
+      return (!node.computed || check(node.key)) && check(node.value);
+    default:
+      return false;
+  }
+};
+
+const getNames = (node) => {
+  const names = new Set();
+  _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.traverseFast(node, ({ type, name }) => {
+    if (type === "Identifier" || type === "JSXIdentifier") {
+      names.add(name);
+    }
+  });
+  return names;
+};
+
+const getConstantCode = ({ id, init }) => {
+  const declaration = _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.variableDeclaration("const", [
+    _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.variableDeclarator(_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.identifier(id.name), _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.cloneNode(init)),
+  ]);
+  const unwrapTypes = {
+    visitor: {
+      Expression(path) {
+        while (TYPE_WRAPPERS.includes(path.node.type)) {
+          path.replaceWith(path.node.expression);
+        }
+      },
+    },
+  };
+  return (0,_babel_core__WEBPACK_IMPORTED_MODULE_3__.transformFromAstSync)(_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.program([declaration]), null, {
+    configFile: false,
+    babelrc: false,
+    plugins: [unwrapTypes],
+  }).code;
+};
+
+// Finds the plain constants at the top of a file, in the order they are
+// declared. Maps the name to { code, names }, where names are the ones it uses.
+const getPlainConstants = (program) => {
+  const constants = new Map();
+  const isKnown = (name) =>
+    constants.has(name) || ["undefined", "NaN", "Infinity"].includes(name);
+
+  program.body.forEach((node) => {
+    const declaration = _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isExportNamedDeclaration(node) ? node.declaration : node;
+    if (!_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isVariableDeclaration(declaration, { kind: "const" })) {
+      return;
+    }
+    declaration.declarations.forEach((declarator) => {
+      const { id, init } = declarator;
+      if (_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isIdentifier(id) && init && isPlain(init, isKnown)) {
+        constants.set(id.name, {
+          code: getConstantCode(declarator),
+          names: getNames(init),
+        });
+      }
+    });
+  });
+  return constants;
+};
+
+const ImportRemover = (onImportRemoved, onConstants) => () => {
   return {
+    // Runs before any visitor, because istanbul rewrites the requires and the
+    // constants.
+    pre(file) {
+      removeRequires(file.path);
+      onConstants(getPlainConstants(file.path.node));
+    },
     visitor: {
       ImportDeclaration(path, state) {
         onImportRemoved(path.node);
@@ -212,161 +383,135 @@ const getIsolatedFn = (init) => {
   };
 };
 
-// Gets the value of the result calling fn.
-const getEvaluatedResultCode = ({ closureCode, code }) => `
-(function () {
-    ${closureCode}
-    ${code}
-    const result = __maineffect_evaluated__.apply(__maineffect_this__, __maineffect_args__)
-    return result;
-})();
-`;
-
-// Gets the fn - TODO: Should just throw instead of wrapping in try catch.
 const getEvaluatedCode = ({ closureCode, code }) => `
 (function () {
     ${closureCode}
-    try {
-        ${code}
-        return __maineffect_evaluated__;
-    } catch (e) {
-        return {
-            exception: e
-        }
-    }
+    ${code}
+    return __maineffect_evaluated__;
 })()
 `;
 
-const evaluateScript = (thisParam = null, ast, sb, getFn = false, ...args) => {
-  // console.log(sb.getFileName(), 'SB filename');
-  const { code } = (0,_babel_core__WEBPACK_IMPORTED_MODULE_1__.transformFromAstSync)(ast, null, {
-    // filename: sb.getFileName(),
-    // filename: 'calculator.js',
-    filename: "fake",
-  });
-
-  // console.log(code)
-
-  sb.set("__maineffect_args__", args);
-  sb.set("__maineffect_this__", thisParam);
-  const closureCode = sb.getClosuresCode();
-  // const closures = sb.getClosures();
-  // const getClosureValue = (key) => {
-  //   return closures[key];
-  // };
-
-  const getClosureValue = sb.getClosureValue;
-
-  var testCode;
-
-  if (getFn) {
-    testCode = getEvaluatedCode({ code, closureCode });
-  } else {
-    testCode = getEvaluatedResultCode({ code, closureCode });
-  }
-  // console.log(testCode, '<<< Instab')
-  // console.log(this)
-  // console.log(testCode)
-
-  // const contextObject = { getClosureValue };
-  var testResult;
-
-  // console.log(testCode)
-  // console.log(JSON.stringify(global.__coverage__, null, 2), '<<< BEFORE RUN')
+// Runs code in which getClosureValue, and any extraGlobals, are global.
+const runCode = (code, getClosureValue, extraGlobals = {}) => {
   if (process.env.IS_WEB) {
     global.getClosureValue = getClosureValue;
-    testResult = eval(testCode);
-    delete global.getClosureValue;
-  } else {
-    const contextObject = { ...global, getClosureValue };
-    const newContextObj = vm__WEBPACK_IMPORTED_MODULE_0___default().createContext(contextObject);
-    // console.log(testCode, '<< testCode')
-    if (newContextObj) {
-      testResult = vm__WEBPACK_IMPORTED_MODULE_0___default().runInContext(testCode, newContextObj);
-    } else {
-      testResult = vm__WEBPACK_IMPORTED_MODULE_0___default().runInContext(testCode, contextObject);
+    try {
+      return eval(code);
+    } finally {
+      delete global.getClosureValue;
     }
-    
-
-    // console.log(JSON.stringify(contextObject.__coverage__, null, 2), '<< alt lats')
-    // global.getClosureValue = getClosureValue;
-    // testResult = vm.runInThisContext(testCode);
-    // delete global.getClosureValue;
-    // console.log(testResult.cov, '<<< Cov result')
-    // console.log(JSON.stringify(contextObject.__coverage__, null, 2), '<< MISSING COV')
   }
+  const context = vm__WEBPACK_IMPORTED_MODULE_2___default().createContext({ ...global, getClosureValue, ...extraGlobals });
+  return vm__WEBPACK_IMPORTED_MODULE_2___default().runInContext(code, context);
+};
 
-  // console.log(JSON.stringify(global.__coverage__, null, 2), '<<< AFTER RUN')
-  // global.__coverage__ = {...global.__coverage__, ...testResult.__coverage__}
-  // console.log(testResult.__coverage__)
-  // const testResult = vm.runInThisContext(testCode)
-  return testResult;
+// Declares the plain constants that the code uses, unless they are provided.
+// They are declared again for every evaluation, so a test can not change the
+// constants of another one.
+const getConstantsCode = (ast, sb) => {
+  const constants = sb.getConstants();
+  const used = new Set();
+  const use = (names) =>
+    names.forEach((name) => {
+      if (constants.has(name) && !used.has(name) && !Object.keys(sb.getClosures()).includes(name)) {
+        used.add(name);
+        use(constants.get(name).names);
+      }
+    });
+  use(getNames(ast));
+  return [...constants.keys()]
+    .filter((name) => used.has(name))
+    .map((name) => constants.get(name).code)
+    .join("\n");
+};
+
+const evaluate = (ast, sb) => {
+  const { code } = (0,_babel_core__WEBPACK_IMPORTED_MODULE_3__.transformFromAstSync)(ast, null, {
+    filename: "fake",
+  });
+  const closureCode = `${sb.getClosuresCode()}\n${getConstantsCode(ast, sb)}`;
+
+  return runCode(getEvaluatedCode({ code, closureCode }), sb.getClosureValue);
+};
+
+// Values generated by .stub(), so that later .stub() calls can add to them.
+// Maps the value to { isFn, stubCreator, members }, where members is the object
+// holding the next items in the chain.
+const generatedStubs = new WeakMap();
+
+const setReturnValue = (stub, value) => {
+  if (stub.returns) {
+    // Sinon
+    stub.returns(value);
+  } else if (stub.mockReturnValue) {
+    // Jest
+    stub.mockReturnValue(value);
+  } else {
+    throw new Error('Unknown stub. Neither Sinon nor Jest');
+  }
+};
+
+// Matches comments such as /*name:myHandler*/
+const hasNameAnnotation = (node, name) =>
+  (node.leadingComments || []).some(
+    ({ value }) =>
+      value.startsWith("name:") && value.replace("name:", "").trim() === name
+  );
+
+const isNamed = (node, name) => Boolean(node.id && node.id.name === name);
+
+// Turns `foo = () => {}` into `(() => { const foo = () => {}; return foo })()`.
+// In its own scope, foo can call itself and can not clash with a provided foo.
+const getScopedFn = (declarator) =>
+  _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.callExpression(
+    _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.arrowFunctionExpression(
+      [],
+      _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.blockStatement([
+        _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.variableDeclaration("const", [declarator]),
+        _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.returnStatement(_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.identifier(declarator.id.name)),
+      ])
+    ),
+    []
+  );
+
+const isolate = (node, sb, notFoundMessage) => {
+  if (!node) {
+    throw new Error(notFoundMessage);
+  }
+  return CodeFragment(_babel_core__WEBPACK_IMPORTED_MODULE_3__.types.program([getIsolatedFn(node)]), sb);
 };
 
 const CodeFragment = (ast, sb) => {
   const codeFg = {
     find: (key) => {
       let fn;
-      _babel_traverse__WEBPACK_IMPORTED_MODULE_2___default()(ast, {
+      _babel_traverse__WEBPACK_IMPORTED_MODULE_4___default()(ast, {
         enter(path) {
-          // if (path.node.type === 'FunctionExpression')  {
-            
-          // }
-          
           if (fn) {
             path.stop();
           }
         },
-        // VariableDeclarator: function (path) {
-        //   if (path.node.id.name === key) {
-        //     fn = path.node.init;
-        //     path.stop();
-        //   }
-        // },
-        ArrowFunctionExpression: function (path) {
-          if (path.parent.id && path.parent.id.name === key) {
-            fn = path.parent;
-            return path.stop();
-          }
-          if (!path.node.leadingComments) {
-            return;
-          }
-          for (let comment of path.node.leadingComments) {
-            if (comment.value.startsWith("name:")) {
-              const name = comment.value.replace("name:", "").trim();
-              if (name === key) {
-                fn = path.node;
-                return path.stop();
-              }
-            }
-          }
-        },
-        FunctionExpression: function (path) {
-          if (path.node.id && path.node.id.name === key) {
+        "ArrowFunctionExpression|FunctionExpression": function (path) {
+          if (isNamed(path.node, key)) {
             fn = path.node;
-            return path.stop();
+          } else if (isNamed(path.parent, key)) {
+            fn = _babel_core__WEBPACK_IMPORTED_MODULE_3__.types.isVariableDeclarator(path.parent)
+              ? getScopedFn(path.parent)
+              : path.parent;
+          } else if (hasNameAnnotation(path.node, key)) {
+            fn = path.node;
           }
-          if (path.parent.id && path.parent.id.name === key) {
-            fn = path.parent;
-            return path.stop();
-          }
-          if (!path.node.leadingComments) {
-            return;
-          }
-          for (let comment of path.node.leadingComments) {
-            if (comment.value.startsWith("name:")) {
-              const name = comment.value.replace("name:", "").trim();
-              if (name === key) {
-                fn = path.node;
-                return path.stop();
-              }
-            }
+          if (fn) {
+            path.stop();
           }
         },
         FunctionDeclaration: function (path) {          
           if (path.node.id.name === key) {
             fn = path.node;
             path.stop();
+          } else if (path.node.id.name.startsWith("cov_")) {
+            // Istanbul's coverage data has keys like start, name and path.
+            path.skip();
           }
         },
         ObjectProperty: function (path) {
@@ -375,20 +520,10 @@ const CodeFragment = (ast, sb) => {
             path.stop();
           }
         },
-        ClassDeclaration: function (path) {
-          if (path.node.id.name === key) {
+        "ClassDeclaration|ClassExpression": function (path) {
+          if (isNamed(path.node, key) || isNamed(path.parent, key)) {
             fn = path.node.body;
             path.stop();
-          }
-        },
-        ClassExpression: function (path) {
-          if (path.node.id && path.node.id.name === key) {
-            fn = path.node.body;
-            return path.stop();
-          }
-          if (path.parent.id && path.parent.id.name === key) {
-            fn = path.node.body;
-            return path.stop();
           }
         },
         Method: function (path) {
@@ -403,16 +538,11 @@ const CodeFragment = (ast, sb) => {
           }
         },
       });
-      fn = fn && getIsolatedFn(fn);
-      if (!fn) {
-        throw new Error("Function not found");
-      }
-      var newAst = _babel_core__WEBPACK_IMPORTED_MODULE_1__.types.program([fn]);
-      return CodeFragment(newAst, sb);
+      return isolate(fn, sb, "Function not found");
     },
     findCallback: (callExpessionName, callbackIndex) => {
       let callback;
-      _babel_traverse__WEBPACK_IMPORTED_MODULE_2___default()(ast, {
+      _babel_traverse__WEBPACK_IMPORTED_MODULE_4___default()(ast, {
         enter(path) {
           if (callback) {
             path.stop();
@@ -432,14 +562,7 @@ const CodeFragment = (ast, sb) => {
           }
         },
       });
-      callback = callback && getIsolatedFn(callback);
-      if (!callback) {
-        throw new Error("Callback or callexpression not found");
-      }
-      var newAst = _babel_core__WEBPACK_IMPORTED_MODULE_1__.types.program([callback]);
-
-      // console.log(sb.getClosureValue())
-      return CodeFragment(newAst, sb);
+      return isolate(callback, sb, "Callback or callexpression not found");
     },
     provide: function (key, stub) {
       if (typeof key === "object") {
@@ -452,97 +575,52 @@ const CodeFragment = (ast, sb) => {
       return CodeFragment(ast, sb);
     },
     source: () => {
-      return (0,_babel_core__WEBPACK_IMPORTED_MODULE_1__.transformFromAstSync)(ast, null, {
+      return (0,_babel_core__WEBPACK_IMPORTED_MODULE_3__.transformFromAstSync)(ast, null, {
         filename: sb.getFileName(),
         // filename: "fake",
       }).code;
     },
     print: function (logger = console.log) {
-      const scriptSrc = (0,_babel_core__WEBPACK_IMPORTED_MODULE_1__.transformFromAstSync)(ast, null, {
-        filename: sb.getFileName(),
-        // filename: "fake",
-      }).code;
-      logger(scriptSrc);
+      logger(codeFg.source());
       return this;
     },
-    
-    foldWithObject: function (folder) {
-      if (Object.keys(folder).length === 0) {
-        return this;
-      }
-      return Object.keys(folder).reduce((prev, curr) => {
-        prev = prev.fold(curr, folder[curr]);
-        return prev;
-      }, this);
-    },
     callWith(...args) {
-      try {
-        return evaluateScript(null, ast, sb, false, ...args);
-      } catch (e) {
-        if (e.toString().startsWith("ReferenceError:")) {
-        }
-        throw e;
-      }
+      return codeFg.apply(null, ...args);
     },
     apply(thisParam, ...args) {
-      return evaluateScript(thisParam, ast, sb, false, ...args);
+      return codeFg.getFn().apply(thisParam, args);
     },
-    getFn(...args) {
-      return evaluateScript(null, ast, sb, true, ...args);
+    getFn() {
+      return evaluate(ast, sb);
     },
     getSandbox() {
       return sb;
     },
     stub: function (key, stubCreator) {
-      const arr = key.split(".");
-      let provision = {};
-      let prev = provision;
-      arr.forEach((item) => {
-        if (item.endsWith("()")) {
-          // Current item is a stub
-          let fnName = item.replace("()", "");
-          // console.log(typeof prev, fnName, '<<< fnName')
-          let tempStub = stubCreator(fnName);
-          if (typeof prev === "object") {
-            // Prev was an object
-            prev[fnName] = tempStub;            
-          } else {
-            // Prev was also a stub
-            if (prev.returns) {
-              // Sinon
-              prev.returns({[fnName]: tempStub})
-            } else if (prev.mockReturnValue) {
-              // Jest
-              prev.mockReturnValue({[fnName]: tempStub});
-            } else {
-              throw new Error('Uknown stub. Neither Sinon nor Jest');
-            }
-          }
-          prev = tempStub;
-        } else {
-          // console.log(typeof prev, item, '<<< item')
-          // Current item is an object
-          let tempObj = {};
-          if (typeof prev === "object") {
-            // Prev was an object
-            prev[item] = tempObj;
-          } else {  
-            // Prev was a stub
-            if (prev.returns) {
-              // Sinon
-              prev.returns(tempObj)
-            } else if (prev.mockImplementation) {
-              // Jest
-              prev.mockReturnValue({[item]: tempObj});
-              // prev.mockImplementation(() => {
-              //   return () => tempObj
-              // });
-            } else {
-              throw new Error('Uknown stub. Neither Sinon nor Jest');
-            }
-          }
-          prev = tempObj;
+      const items = key.split(".");
+      const rootName = items[0].replace("()", "");
+      const provision = { [rootName]: sb.getClosureValue(rootName) };
+      let members = provision;
+      items.forEach((item, index) => {
+        const isFn = item.endsWith("()");
+        const name = item.replace("()", "");
+        const isLast = index === items.length - 1;
+
+        let generated = generatedStubs.get(members[name]);
+        const canReuse = generated
+          && generated.isFn === isFn
+          && generated.stubCreator === stubCreator
+          && (!isLast || Object.keys(generated.members).length > 0);
+        if (!canReuse) {
+          const value = isFn ? stubCreator(name) : {};
+          generated = { isFn, stubCreator, members: isFn ? {} : value };
+          generatedStubs.set(value, generated);
+          members[name] = value;
         }
+        if (isFn && !isLast) {
+          setReturnValue(members[name], generated.members);
+        }
+        members = generated.members;
       });
       // console.log(provision);
       this.provide(provision);
@@ -576,82 +654,66 @@ const getCodeFragment = ({ ast, code, sb }) => {
       })({}, require, {}, '', '');
     `;
 
-    if (!sb.getClosureValue) {
-      console.log("WTF?????");
-    }
-    var initialRunResult;
-    // var testResult;
+    const { covFnName, cov } = runCode(testCode, sb.getClosureValue, {
+      require: global.require ? global.require : () => {},
+    });
 
-    if (process.env.IS_WEB) {
-      global.getClosureValue = sb.getClosureValue;
-      try {
-        initialRunResult = eval(testCode);
-        // console.log('Runs fine!!')
-      } catch (e) {
-        console.log(e, "<< error");
-        throw e;
-      }
-      delete global.getClosureValue;
-    } else {
-      const contextObject = {
-        ...global,
-        getClosureValue: sb.getClosureValue,
-        require: global.require ? global.require : () => {},
-      };
-      
-      const newContextObj = vm__WEBPACK_IMPORTED_MODULE_0___default().createContext(contextObject);
-      // console.log(testCode, '<< testCode')
-      if (newContextObj) {
-        initialRunResult = vm__WEBPACK_IMPORTED_MODULE_0___default().runInContext(testCode, newContextObj);
-      } else {
-        initialRunResult = vm__WEBPACK_IMPORTED_MODULE_0___default().runInContext(testCode, contextObject);
-      }
-
-      // vm.createContext(contextObject);
-      // initialRunResult = vm.runInContext(testCode, contextObject);
-
-      // global.getClosureValue = sb.getClosureValue;
-      // try {
-      //   initialRunResult = vm.runInThisContext(testCode);
-      //   // console.log('Runs fine!!')
-      // } catch(e) {
-      //   console.log(e, '<< error')
-      //   throw e
-      // }
-      // delete global.getClosureValue;
-    }
-    const { covFnName, cov } = initialRunResult;
-
-    // console.log(cov, '<< Coverage')
-    // const contextObject = {
-    //   // ...global,
-    //   getClosureValue: (key) => sb.getClosureValue(key),
-    // };
-    // vm.createContext(contextObject);
-    // const { covFnName, cov } = vm.runInContext(testCode, contextObject);
     global.__coverage__ = cov;
-    // global.__coverage__ = global.__coverage__ ? {...global.__coverage__, ...cov} : cov;
     sb.set(`${coverageFnName}`, covFnName);
   }
   return CodeFragment(ast, sb);
 };
 
-const parseFn = (fnAbsName, sandbox = {}, options = { plugins: [] }) => {
-  const sb = Sandbox(fnAbsName, sandbox);
-  const removedImports = [];
-  function onImportRemoved(node) {
-    removedImports.push(node);
-  }
-  const { ast, code } = (0,_babel_core__WEBPACK_IMPORTED_MODULE_1__.transformFileSync)(fnAbsName, {
+// runTransform is given the Babel options, and returns the Babel result.
+const parseWith = (fileName, sandbox, options, runTransform) => {
+  const sb = Sandbox(fileName, sandbox);
+  const { ast, code } = runTransform({
+    filename: fileName,
     sourceType: "module",
     ast: true,
     code: true,
-    // plugins: [ImportRemover(), istanbul],
-    plugins: [ImportRemover(onImportRemoved), ...options.plugins],
+    plugins: [ImportRemover(sb.addRemovedImportNode, sb.setConstants), ...options.plugins],
   });
-  removedImports.forEach(sb.addRemovedImportNode);
-
   return getCodeFragment({ ast, code, sb });
+};
+
+// The files on the stack, starting with this one.
+const getStackFiles = () => {
+  const { prepareStackTrace, stackTraceLimit } = Error;
+  try {
+    Error.stackTraceLimit = Infinity;
+    Error.prepareStackTrace = (_, callSites) =>
+      callSites.map((callSite) => callSite.getFileName()).filter(Boolean);
+    return new Error().stack;
+  } finally {
+    Error.prepareStackTrace = prepareStackTrace;
+    Error.stackTraceLimit = stackTraceLimit;
+  }
+};
+
+// Resolves ./file and ../file from the file that called parseFn, as require does.
+const resolveFile = (fileName) => {
+  if (process.env.IS_WEB || !/^\.\.?[\\/]/.test(fileName)) {
+    return fileName;
+  }
+  const [thisFile, ...files] = getStackFiles();
+  const caller = files.find((file) => file !== thisFile);
+  try {
+    return (0,module__WEBPACK_IMPORTED_MODULE_1__.createRequire)(caller).resolve(fileName);
+  } catch (error) {
+    // These used to be relative to the working directory.
+    if (fs__WEBPACK_IMPORTED_MODULE_0___default().existsSync(fileName)) {
+      return path__WEBPACK_IMPORTED_MODULE_5___default().resolve(fileName);
+    }
+    throw error;
+  }
+};
+
+const parseFn = (fileName, sandbox = {}, options = { plugins: [] }) => {
+  const fnAbsName = resolveFile(fileName);
+  return parseWith(fnAbsName, sandbox, options, (babelOptions) =>
+    (0,_babel_core__WEBPACK_IMPORTED_MODULE_3__.transformFileSync)(fnAbsName, babelOptions)
+  );
 };
 
 const parseFnStr = (
@@ -659,22 +721,10 @@ const parseFnStr = (
   fnStr,
   sandbox = {},
   options = { plugins: [] }
-) => {
-  const sb = Sandbox(fnAbsName, sandbox);
-  const removedImports = [];
-  function onImportRemoved(node) {
-    removedImports.push(node);
-  }
-  const { ast, code } = (0,_babel_core__WEBPACK_IMPORTED_MODULE_1__.transform)(fnStr, {
-    filename: fnAbsName,
-    sourceType: "module",
-    ast: true,
-    code: true,
-    plugins: [ImportRemover(onImportRemoved), ...options.plugins],
-  });
-  removedImports.forEach(sb.addRemovedImportNode);
-  return getCodeFragment({ ast, code, sb });
-};
+) =>
+  parseWith(fnAbsName, sandbox, options, (babelOptions) =>
+    (0,_babel_core__WEBPACK_IMPORTED_MODULE_3__.transform)(fnStr, babelOptions)
+  );
 
 const load = parseFn;
 const parse = parseFn;

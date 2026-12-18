@@ -22,6 +22,7 @@ const Sandbox = (fileName, state) => {
     .join("_");
 
   const removedImportNodes = [];
+  let constants = new Map();
   return {
     namespace,
     stubs: {},
@@ -62,6 +63,12 @@ const ${curr} = getClosureValue("${curr}");
     },
     getRemovedImports () {
       return removedImportNodes;
+    },
+    setConstants(value) {
+      constants = value;
+    },
+    getConstants() {
+      return constants;
     }
   };
 };
@@ -107,11 +114,123 @@ const removeRequires = (programPath) => {
   });
 };
 
-const ImportRemover = (onImportRemoved) => () => {
+// Type annotations around a value, such as `{ a: 1 } as const`
+const TYPE_WRAPPERS = [
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+  "TypeCastExpression",
+];
+
+// Whether an expression is only made of literals, operators, objects, arrays
+// and names that isKnown accepts. It never calls anything, so it has no side
+// effects and no dependencies.
+const isPlain = (node, isKnown) => {
+  const check = (child) => isPlain(child, isKnown);
+  if (TYPE_WRAPPERS.includes(node.type)) {
+    return check(node.expression);
+  }
+  switch (node.type) {
+    case "StringLiteral":
+    case "NumericLiteral":
+    case "BooleanLiteral":
+    case "NullLiteral":
+    case "BigIntLiteral":
+    case "RegExpLiteral":
+      return true;
+    case "Identifier":
+      return isKnown(node.name);
+    case "TemplateLiteral":
+      return node.expressions.every(check);
+    case "ParenthesizedExpression":
+      return check(node.expression);
+    case "UnaryExpression":
+      return ["+", "-", "!", "~", "typeof", "void"].includes(node.operator)
+        && check(node.argument);
+    case "BinaryExpression":
+    case "LogicalExpression":
+      return check(node.left) && check(node.right);
+    case "ConditionalExpression":
+      return check(node.test) && check(node.consequent) && check(node.alternate);
+    case "MemberExpression":
+      return check(node.object) && (!node.computed || check(node.property));
+    case "ArrayExpression":
+      // A hole in an array is null
+      return node.elements.every((element) => !element || check(element));
+    case "SpreadElement":
+      return check(node.argument);
+    case "ObjectExpression":
+      return node.properties.every(check);
+    case "ObjectProperty":
+      return (!node.computed || check(node.key)) && check(node.value);
+    default:
+      return false;
+  }
+};
+
+const getNames = (node) => {
+  const names = new Set();
+  types.traverseFast(node, ({ type, name }) => {
+    if (type === "Identifier" || type === "JSXIdentifier") {
+      names.add(name);
+    }
+  });
+  return names;
+};
+
+const getConstantCode = ({ id, init }) => {
+  const declaration = types.variableDeclaration("const", [
+    types.variableDeclarator(types.identifier(id.name), types.cloneNode(init)),
+  ]);
+  const unwrapTypes = {
+    visitor: {
+      Expression(path) {
+        while (TYPE_WRAPPERS.includes(path.node.type)) {
+          path.replaceWith(path.node.expression);
+        }
+      },
+    },
+  };
+  return transformFromAstSync(types.program([declaration]), null, {
+    configFile: false,
+    babelrc: false,
+    plugins: [unwrapTypes],
+  }).code;
+};
+
+// Finds the plain constants at the top of a file, in the order they are
+// declared. Maps the name to { code, names }, where names are the ones it uses.
+const getPlainConstants = (program) => {
+  const constants = new Map();
+  const isKnown = (name) =>
+    constants.has(name) || ["undefined", "NaN", "Infinity"].includes(name);
+
+  program.body.forEach((node) => {
+    const declaration = types.isExportNamedDeclaration(node) ? node.declaration : node;
+    if (!types.isVariableDeclaration(declaration, { kind: "const" })) {
+      return;
+    }
+    declaration.declarations.forEach((declarator) => {
+      const { id, init } = declarator;
+      if (types.isIdentifier(id) && init && isPlain(init, isKnown)) {
+        constants.set(id.name, {
+          code: getConstantCode(declarator),
+          names: getNames(init),
+        });
+      }
+    });
+  });
+  return constants;
+};
+
+const ImportRemover = (onImportRemoved, onConstants) => () => {
   return {
-    // Runs before any visitor, because istanbul rewrites the requires.
+    // Runs before any visitor, because istanbul rewrites the requires and the
+    // constants.
     pre(file) {
       removeRequires(file.path);
+      onConstants(getPlainConstants(file.path.node));
     },
     visitor: {
       ImportDeclaration(path, state) {
@@ -161,11 +280,31 @@ const runCode = (code, getClosureValue, extraGlobals = {}) => {
   return vm.runInContext(code, context);
 };
 
+// Declares the plain constants that the code uses, unless they are provided.
+// They are declared again for every evaluation, so a test can not change the
+// constants of another one.
+const getConstantsCode = (ast, sb) => {
+  const constants = sb.getConstants();
+  const used = new Set();
+  const use = (names) =>
+    names.forEach((name) => {
+      if (constants.has(name) && !used.has(name) && !Object.keys(sb.getClosures()).includes(name)) {
+        used.add(name);
+        use(constants.get(name).names);
+      }
+    });
+  use(getNames(ast));
+  return [...constants.keys()]
+    .filter((name) => used.has(name))
+    .map((name) => constants.get(name).code)
+    .join("\n");
+};
+
 const evaluate = (ast, sb) => {
   const { code } = transformFromAstSync(ast, null, {
     filename: "fake",
   });
-  const closureCode = sb.getClosuresCode();
+  const closureCode = `${sb.getClosuresCode()}\n${getConstantsCode(ast, sb)}`;
 
   return runCode(getEvaluatedCode({ code, closureCode }), sb.getClosureValue);
 };
@@ -408,7 +547,7 @@ const parseWith = (fileName, sandbox, options, runTransform) => {
     sourceType: "module",
     ast: true,
     code: true,
-    plugins: [ImportRemover(sb.addRemovedImportNode), ...options.plugins],
+    plugins: [ImportRemover(sb.addRemovedImportNode, sb.setConstants), ...options.plugins],
   });
   return getCodeFragment({ ast, code, sb });
 };

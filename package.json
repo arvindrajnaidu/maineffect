@@ -5,7 +5,6 @@
   "main": "dist/maineffect.js",
   "files": [
     "dist/",
-    "src/maineffect/",
     "README.md"
   ],
   "scripts": {
