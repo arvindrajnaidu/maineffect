@@ -171,3 +171,35 @@ describe("find() after providing a value with the same name", () => {
     expect(parse("const get = () => 1").find("get").getFn().name).toBe("get");
   });
 });
+
+describe.each([
+  ["with istanbul", "inline.js"],
+  ["without istanbul", "inline.test.js"],
+  ["in TypeScript", "inline.ts"],
+])("exports of an import %s", (_, fileName) => {
+  const parseFile = (source) =>
+    parseFnStr(path.join(__dirname, fileName), `${source}; const get = () => a`);
+
+  it.each([
+    "import { a } from './a'; export { a }",
+    "import a from './a'; export { a as b }",
+    "import * as a from './a'; export { a }",
+    "import a from './a'; export default a",
+    "const a = require('./a'); export { a }",
+    "const { a } = require('./a'); export { a }",
+    "export { a } from './a'",
+    "export { default } from './a'",
+    "export * from './a'",
+    "export * as a from './a'",
+  ])("should be removed: %s", (source) => {
+    const get = parseFile(source).find("get");
+    expect(() => get.callWith()).toThrow("a is not defined");
+    expect(get.provide("a", 1).callWith()).toBe(1);
+  });
+
+  it("should keep the other exports of the same statement", () => {
+    const parsed = parseFile("import a from './a'; const b = () => 2; export { a, b }");
+    expect(parsed.source()).toMatch(/exports\.b = /);
+    expect(parsed.find("b").callWith()).toBe(2);
+  });
+});
